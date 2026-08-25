@@ -1,0 +1,8 @@
+build/
+build-linux/
+build-win/
+release/
+MinimalBrowser-Setup.exe
+windows-artifact/
+*.user
+*.user.*

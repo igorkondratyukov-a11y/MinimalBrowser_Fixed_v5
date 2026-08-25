@@ -1,0 +1,58 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtwebengine'
+          cache: true
+
+      - name: Configure
+        shell: pwsh
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        shell: pwsh
+        run: cmake --build build --config Release --parallel
+
+      - name: Package Qt runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path package | Out-Null
+          Copy-Item build/Release/MinimalBrowser.exe package/MinimalBrowser.exe
+          windeployqt --release --no-translations --no-system-d3d-compiler --no-opengl-sw package/MinimalBrowser.exe
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install nsis --no-progress -y
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /DAPP_VERSION=1.1.0 installer/MinimalBrowser.nsi
+          Copy-Item installer/MinimalBrowser-Setup.exe package/MinimalBrowser-Setup.exe
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MinimalBrowser-Windows-x64
+          path: package/MinimalBrowser-Setup.exe
+          if-no-files-found: error
+
+      - name: Create GitHub release for tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: package/MinimalBrowser-Setup.exe
+          generate_release_notes: true
